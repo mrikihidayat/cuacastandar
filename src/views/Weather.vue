@@ -1,256 +1,252 @@
 <template>
   <ion-page>
-    <ion-header :translucent="true">
-      <ion-toolbar class="gradient-toolbar">
+    <ion-header>
+      <ion-toolbar color="primary">
         <ion-title>
-          <div class="header-title">
-            <span>{{ UI_TEXT.APP_TITLE }}</span>
-            <span class="weather-emoji">🌤️</span>
-          </div>
+          <ion-icon :icon="locationOutline" slot="start"></ion-icon>
+          Prakiraan Cuaca Jakarta
         </ion-title>
-      </ion-toolbar>
-      <!-- Navbar Created By -->
-      <ion-toolbar class="author-toolbar">
-        <div class="author-text">
-          {{ UI_TEXT.CREATED_BY }}
-        </div>
       </ion-toolbar>
     </ion-header>
 
-    <ion-content :fullscreen="true" class="weather-content">
-      <div v-if="state.loading" class="loading-container">
+     <ion-content :fullscreen="true">
+      <!-- Loading State -->
+      <div v-if="loading" class="loading-container">
         <ion-spinner name="crescent" color="primary"></ion-spinner>
-        <p class="loading-text">{{ UI_TEXT.LOADING }}</p>
+        <p>Memuat data cuaca...</p>
       </div>
 
-      <div v-else-if="state.error" class="error-container">
-        <div class="error-icon">⚠️</div>
-        <h2>{{ UI_TEXT.ERROR_TITLE }}</h2>
-        <p>{{ state.error }}</p>
-        <ion-button @click="loadWeatherData" expand="block" class="retry-button">
-          <ion-icon slot="start" :icon="icons.refreshOutline"></ion-icon>
-          {{ UI_TEXT.RETRY_BUTTON }}
-        </ion-button>
-      </div>
+      <!-- Error State -->
+      <ion-card v-if="error" color="danger">
+        <ion-card-header>
+          <ion-card-title>
+            <ion-icon :icon="alertCircleOutline"></ion-icon>
+            Error
+          </ion-card-title>
+        </ion-card-header>
+        <ion-card-content>
+          {{ error }}
+          <ion-button expand="block" @click="fetchWeatherData" class="ion-margin-top">
+            Coba Lagi
+          </ion-button>
+        </ion-card-content>
+      </ion-card>
 
-      <div v-else class="weather-container">
-        <!-- Current Weather Card -->
-        <ion-card class="current-weather-card">
-          <div class="weather-gradient">
-            <div class="weather-main">
-              <div class="location-info">
-                <h1>Jakarta</h1>
-                <p class="location-detail">
-                  <ion-icon :icon="icons.locationOutline"></ion-icon>
-                  {{ state.metadata.latitude }}°, {{ state.metadata.longitude }}°
-                </p>
+      <!-- Weather Data -->
+      <div v-if="!loading && weatherData">
+        <!-- Summary Card with Refresh Button -->
+        <ion-card class="summary-card">
+          <ion-card-header>
+            <div class="header-content">
+              <div>
+                <ion-card-subtitle>Data Temperatur Per Jam</ion-card-subtitle>
+                <ion-card-title>Total {{ weatherData.time.length }} Data Prakiraan</ion-card-title>
               </div>
-              <div class="current-temp">
-                <div class="temp-display">{{ currentTemp }}°</div>
-                <ion-icon 
-                  :icon="WeatherUtils.getTempIcon(currentTemp)" 
-                  :class="['weather-icon', WeatherUtils.getTempColorClass(currentTemp)]">
-                </ion-icon>
-              </div>
+              <ion-button @click="fetchWeatherData" fill="clear" class="refresh-btn">
+                <ion-icon :icon="refreshOutline" slot="icon-only"></ion-icon>
+              </ion-button>
             </div>
-            <div class="weather-stats">
-              <div class="stat-item">
-                <ion-icon :icon="icons.thermometerOutline"></ion-icon>
-                <div class="stat-content">
-                  <div class="stat-value">{{ maxTemp }}°</div>
-                  <div class="stat-label">{{ UI_TEXT.HIGHEST }}</div>
-                </div>
-              </div>
-              <div class="stat-item">
-                <ion-icon :icon="icons.thermometerOutline"></ion-icon>
-                <div class="stat-content">
-                  <div class="stat-value">{{ minTemp }}°</div>
-                  <div class="stat-label">{{ UI_TEXT.LOWEST }}</div>
-                </div>
-              </div>
-              <div class="stat-item">
-                <ion-icon :icon="icons.timeOutline"></ion-icon>
-                <div class="stat-content">
-                  <div class="stat-value">{{ currentTime }}</div>
-                  <div class="stat-label">WIB</div>
-                </div>
-              </div>
-            </div>
-          </div>
+          </ion-card-header>
         </ion-card>
 
-        <!-- Hourly Forecast -->
-        <div class="section-header">
-          <h2>{{ UI_TEXT.HOURLY_FORECAST }}</h2>
-          <p>{{ todayDate }}</p>
-        </div>
-
-        <div class="hourly-container">
-          <div class="hourly-scroll">
-            <div class="hourly-item" v-for="(item, index) in next24Hours" :key="index">
-              <div class="hour-time">{{ formatTime(item.time) }}</div>
-              <ion-icon 
-                :icon="WeatherUtils.getTempIcon(item.temperature_2m)" 
-                :class="['hour-icon', WeatherUtils.getTempColorClass(item.temperature_2m)]">
-              </ion-icon>
-              <div class="hour-temp">{{ item.temperature_2m }}°</div>
-            </div>
-          </div>
-          <div class="scroll-indicator scroll-indicator-left">
-            <ion-icon :icon="icons.chevronBackOutline"></ion-icon>
-          </div>
-          <div class="scroll-indicator scroll-indicator-right">
-            <ion-icon :icon="icons.chevronForwardOutline"></ion-icon>
-          </div>
-        </div>
-
-        <!-- 7-Day Forecast Card -->
-        <div class="section-header" style="margin-top: 24px;">
-          <h2>{{ UI_TEXT.WEEKLY_FORECAST }}</h2>
-        </div>
-
-        <ion-card class="forecast-card">
-          <ion-list lines="none" class="forecast-list">
-            <ion-item v-for="(day, index) in dailyForecast" :key="index" class="forecast-item">
-              <div class="day-info">
-                <div class="day-name">{{ day.dayName }}</div>
-                <div class="day-date">{{ day.date }}</div>
-              </div>
-              <div class="day-icon">
-                <ion-icon 
-                  :icon="WeatherUtils.getTempIcon(day.avgTemp)" 
-                  :class="WeatherUtils.getTempColorClass(day.avgTemp)">
-                </ion-icon>
-              </div>
-              <div class="day-temps">
-                <span class="temp-high">{{ day.maxTemp }}°</span>
-                <div class="temp-bar">
-                  <div class="temp-bar-fill" :style="{ width: getTempBarWidth(day.maxTemp) }"></div>
-                </div>
-                <span class="temp-low">{{ day.minTemp }}°</span>
-              </div>
-            </ion-item>
-          </ion-list>
-        </ion-card>
-
-        <!-- Footer -->
-        <div class="footer-info">
-          <ion-icon :icon="icons.cloudDownloadOutline"></ion-icon>
-          <span>{{ UI_TEXT.FOOTER_TEXT }}</span>
-        </div>
+         <!-- Weather List -->
+        <ion-list>
+          <ion-item v-for="(time, index) in weatherData.time" :key="index" class="weather-item">
+            <ion-icon :icon="timeOutline" slot="start" class="time-icon"></ion-icon>
+            <ion-label>
+              <h2>{{ formatDate(time) }}</h2>
+              <p>{{ time }}</p>
+            </ion-label>
+            <ion-badge slot="end" class="temperature-badge">
+              {{ weatherData.temperature_2m[index].toFixed(1) }}°C
+            </ion-badge>
+          </ion-item>
+        </ion-list>
       </div>
     </ion-content>
   </ion-page>
 </template>
 
 <script setup lang="ts">
+import { ref, onMounted } from 'vue';
 import {
-  IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonSpinner,
-  IonButton, IonCard, IonList, IonItem, IonIcon
+  IonPage,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonCard,
+  IonCardHeader,
+  IonCardTitle,
+  IonCardSubtitle,
+  IonCardContent,
+  IonButton,
+  IonIcon,
+  IonSpinner,
+  IonBadge
 } from '@ionic/vue';
-import { ref, computed, onMounted } from 'vue';
-import { 
-  sunnySharp, sunnyOutline, cloudyOutline, thermometerOutline,
-  locationOutline, timeOutline, refreshOutline, cloudDownloadOutline,
-  chevronBackOutline, chevronForwardOutline
-} from 'ionicons/icons';
-
-// Import modules
-import { weatherService } from '../services/weather.service';
-import { WeatherUtils } from '../configurations/weather.utils';
-import { UI_TEXT, WEATHER_CONFIG } from '../interfaces/weather.constants';
-import type { WeatherState } from '../services/weather.types';
-
-// Import CSS
-import '@/theme/weather.css';
-
-// Icons
-const icons = {
-  sunnySharp,
-  sunnyOutline,
-  cloudyOutline,
-  thermometerOutline,
+import {
   locationOutline,
   timeOutline,
   refreshOutline,
-  cloudDownloadOutline,
-  chevronBackOutline,
-  chevronForwardOutline
-};
+  alertCircleOutline
+} from 'ionicons/icons';
 
-// State
-const state = ref<WeatherState>({
-  weatherData: [],
-  metadata: { 
-    latitude: 0, 
-    longitude: 0, 
-    unit: '°C',
-    timezone: WEATHER_CONFIG.TIMEZONE
-  },
-  loading: true,
-  error: null
-});
-
-// Computed Properties
-const currentTemp = computed(() => 
-  WeatherUtils.getCurrentTemp(state.value.weatherData)
-);
-
-const maxTemp = computed(() => 
-  WeatherUtils.getMaxTemp(state.value.weatherData)
-);
-
-const minTemp = computed(() => 
-  WeatherUtils.getMinTemp(state.value.weatherData)
-);
-
-const currentTime = computed(() => 
-  WeatherUtils.getCurrentTime()
-);
-
-const todayDate = computed(() => 
-  WeatherUtils.getTodayDate()
-);
-
-const next24Hours = computed(() => 
-  state.value.weatherData.slice(0, WEATHER_CONFIG.HOURS_TO_DISPLAY)
-);
-
-const dailyForecast = computed(() => 
-  WeatherUtils.processDailyForecast(state.value.weatherData)
-);
-
-// Methods
-const formatTime = (isoTime: string): string => {
-  return WeatherUtils.formatHourOnly(isoTime, state.value.metadata.timezone);
-};
-
-const getTempBarWidth = (temp: number): string => {
-  return WeatherUtils.getTempBarWidth(temp, minTemp.value, maxTemp.value);
-};
-
-async function loadWeatherData() {
-  state.value.loading = true;
-  state.value.error = null;
-  state.value.weatherData = [];
-  
-  try {
-    const { weatherData, metadata } = await weatherService.fetchWeatherData();
-    state.value.weatherData = weatherData;
-    state.value.metadata = metadata;
-  } catch (e: any) {
-    console.error("Fetching data failed:", e);
-    state.value.error = e.message || 'Terjadi kesalahan saat mengambil data.';
-  } finally {
-    state.value.loading = false;
-  }
+interface WeatherData {
+  time: string[];
+  temperature_2m: number[];
 }
 
-// Lifecycle
-onMounted(() => {
-  loadWeatherData();
-});
+const weatherData = ref<WeatherData | null>(null);
+const loading = ref(true);
+const error = ref<string | null>(null);
 
-// Export utils untuk template
-defineExpose({ WeatherUtils });
+const fetchWeatherData = async () => {
+  try {
+    loading.value = true;
+    error.value = null;
+    
+    const response = await fetch(
+      'https://api.open-meteo.com/v1/forecast?latitude=-6.2&longitude=106.8&hourly=temperature_2m'
+    );
+    
+    if (!response.ok) {
+      throw new Error('Gagal mengambil data cuaca');
+    }
+    
+    const data = await response.json();
+    weatherData.value = data.hourly;
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : 'Terjadi kesalahan';
+  } finally {
+    loading.value = false;
+  }
+};
+
+const formatDate = (dateString: string): string => {
+  const date = new Date(dateString);
+  return date.toLocaleString('id-ID', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
+onMounted(() => {
+  fetchWeatherData();
+});
 </script>
+
+<style scoped>
+/* Background */
+ion-content {
+  --background: #e3f2fd;
+}
+
+/* Toolbar */
+ion-toolbar {
+  --background: #42a5f5;
+  --color: white;
+}
+
+/* Loading Container */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  gap: 16px;
+}
+
+.loading-container p {
+  color: #1976d2;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* Summary Card */
+.summary-card {
+  margin: 16px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(66, 165, 245, 0.2);
+}
+
+.summary-card ion-card-header {
+  background: #42a5f5;
+  color: white;
+}
+
+.header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.summary-card ion-card-subtitle {
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 500;
+}
+
+.summary-card ion-card-title {
+  color: white;
+  font-weight: 600;
+}
+
+.refresh-btn {
+  --color: white;
+  --padding-start: 8px;
+  --padding-end: 8px;
+  font-size: 24px;
+  margin: 0;
+}
+
+.refresh-btn:hover {
+  opacity: 0.8;
+}
+
+/* Weather List */
+ion-list {
+  background: transparent;
+  padding: 0 16px;
+}
+
+.weather-item {
+  --background: white;
+  margin: 10px 0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(66, 165, 245, 0.15);
+  border-left: 4px solid #42a5f5;
+}
+
+.time-icon {
+  color: #42a5f5;
+  font-size: 24px;
+}
+
+.weather-item ion-label h2 {
+  color: #1565c0;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.weather-item ion-label p {
+  color: #64b5f6;
+  font-size: 13px;
+}
+
+/* Temperature Badge */
+.temperature-badge {
+  font-size: 18px;
+  font-weight: bold;
+  padding: 8px 16px;
+  background: #42a5f5;
+  color: white;
+  border-radius: 20px;
+}
+</style>
